@@ -10,9 +10,7 @@ use App\Entity\CodeExample;
 use App\Entity\Material;
 use App\Entity\MaterialSection;
 use App\Entity\MaterialType;
-use App\Kernel;
 use App\Tests\Support\ResetsDatabase;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -20,11 +18,6 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 final class AdminCrudControllerTest extends WebTestCase
 {
     use ResetsDatabase;
-
-    protected static function getKernelClass(): string
-    {
-        return Kernel::class;
-    }
 
     public function testCreatesEditsValidatesAndDeletesMaterialGraph(): void
     {
@@ -35,6 +28,7 @@ final class AdminCrudControllerTest extends WebTestCase
             ->setPassword('unused-test-hash');
         $entityManager->persist($admin);
         $entityManager->flush();
+        self::assertNotNull($admin->getId());
         $client->loginUser($admin, 'admin');
 
         $this->assertCodeIsGeneratedFromTitle($client, '/admin/material-type/new', 'MaterialType');
@@ -45,10 +39,12 @@ final class AdminCrudControllerTest extends WebTestCase
         $type = $this->repository(MaterialType::class)->findOneBy(['code' => 'guide']);
         self::assertInstanceOf(MaterialType::class, $type);
 
+        $typeId = $type->getId();
+        self::assertNotNull($typeId);
         $crawler = $client->request('GET', '/admin/category/new');
         $typeOption = $crawler->filter(sprintf(
             'select[name="Category[type]"] option[value="%d"]',
-            $type->getId(),
+            $typeId,
         ));
         self::assertCount(1, $typeOption);
         self::assertSame('Руководства', trim($typeOption->text()));
@@ -119,7 +115,9 @@ final class AdminCrudControllerTest extends WebTestCase
         $material->setUpdatedAt('2000-01-01T00:00:00+00:00');
         $entityManager->flush();
 
-        $this->submitForm($client, sprintf('/admin/material/%d/edit', $material->getId()), 'Material', [
+        $materialId = $material->getId();
+        self::assertNotNull($materialId);
+        $this->submitForm($client, sprintf('/admin/material/%d/edit', $materialId), 'Material', [
             'title' => 'Обновлённое интеграционное тестирование',
         ]);
         $material = $this->repository(Material::class)->find($material->getId());
@@ -134,16 +132,26 @@ final class AdminCrudControllerTest extends WebTestCase
         $entityManager->persist($otherCategory);
         $entityManager->flush();
 
+        $categoryId = $category->getId();
+        $otherCategoryId = $otherCategory->getId();
+        self::assertNotNull($categoryId);
+        self::assertNotNull($otherCategoryId);
         $crawler = $client->request('GET', '/admin/material/new');
         self::assertSelectorExists('script[src$="/admin-material-category-filter.js"]');
         $form = $crawler->filter('form[name="Material"]')->form();
         self::assertSame(
             (string) $type->getId(),
-            $crawler->filter(sprintf('select[name="Material[category]"] option[value="%d"]', $category->getId()))->attr('data-material-type-id'),
+            $crawler->filter(sprintf(
+                'select[name="Material[category]"] option[value="%d"]',
+                $categoryId,
+            ))->attr('data-material-type-id'),
         );
         self::assertSame(
             (string) $otherType->getId(),
-            $crawler->filter(sprintf('select[name="Material[category]"] option[value="%d"]', $otherCategory->getId()))->attr('data-material-type-id'),
+            $crawler->filter(sprintf(
+                'select[name="Material[category]"] option[value="%d"]',
+                $otherCategoryId,
+            ))->attr('data-material-type-id'),
         );
 
         $indexCrawler = $client->request('GET', '/admin/material');
@@ -157,20 +165,20 @@ final class AdminCrudControllerTest extends WebTestCase
             (string) $type->getId(),
             $filtersCrawler->filter(sprintf(
                 '[data-filter-property="category"] option[value="%d"]',
-                $category->getId(),
+                $categoryId,
             ))->attr('data-material-type-id'),
         );
         self::assertSame(
             (string) $otherType->getId(),
             $filtersCrawler->filter(sprintf(
                 '[data-filter-property="category"] option[value="%d"]',
-                $otherCategory->getId(),
+                $otherCategoryId,
             ))->attr('data-material-type-id'),
         );
 
-        $form['Material[type][autocomplete]']->disableValidation()->select((string) $type->getId());
-        $form['Material[category]']->disableValidation()->select((string) $otherCategory->getId());
-        $form->setValues([
+        $form->disableValidation()->setValues([
+            'Material[type][autocomplete]' => (string) $typeId,
+            'Material[category]' => (string) $otherCategoryId,
             'Material[title]' => 'Материал с неверной категорией',
             'Material[slug]' => 'invalid-category',
             'Material[definition]' => 'Определение',
@@ -181,11 +189,12 @@ final class AdminCrudControllerTest extends WebTestCase
         ]);
         $client->submit($form);
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('.invalid-feedback', 'Категория должна принадлежать выбранному типу материала.');
+        self::assertSelectorTextContains(
+            '.invalid-feedback',
+            'Категория должна принадлежать выбранному типу материала.',
+        );
         self::assertNull($this->repository(Material::class)->findOneBy(['slug' => 'invalid-category']));
 
-        $materialId = $material->getId();
-        self::assertNotNull($materialId);
         $client->request('POST', sprintf('/admin/material/%d/delete', $materialId), ['token' => 'invalid']);
         self::assertNotNull($this->repository(Material::class)->find($materialId));
 
@@ -221,7 +230,7 @@ final class AdminCrudControllerTest extends WebTestCase
             $fieldName = sprintf('%s[%s]', $formName, $field);
             $autocompleteFieldName = sprintf('%s[%s][autocomplete]', $formName, $field);
             if ($crawler->filter(sprintf('[name="%s"]', $autocompleteFieldName))->count() > 0) {
-                $form[$autocompleteFieldName]->disableValidation()->select($value);
+                $form->disableValidation()->setValues([$autocompleteFieldName => $value]);
                 continue;
             }
 
@@ -232,12 +241,11 @@ final class AdminCrudControllerTest extends WebTestCase
         self::assertResponseRedirects();
     }
 
-    private function entityManager(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    /** @param class-string $entityClass */
+    /**
+     * @template T of object
+     * @param class-string<T> $entityClass
+     * @return \Doctrine\Persistence\ObjectRepository<T>
+     */
     private function repository(string $entityClass): \Doctrine\Persistence\ObjectRepository
     {
         return $this->entityManager()->getRepository($entityClass);

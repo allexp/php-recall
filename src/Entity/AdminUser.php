@@ -66,18 +66,24 @@ class AdminUser implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    #[\Override]
     public function getUserIdentifier(): string
     {
+        if ($this->email === '') {
+            throw new \LogicException('У администратора не указан email.');
+        }
+
         return $this->email;
     }
 
     /** @return list<string> */
+    #[\Override]
     public function getRoles(): array
     {
         return array_values(array_unique([...$this->roles, 'ROLE_ADMIN']));
     }
 
-    /** @param list<string> $roles */
+    /** @param list<mixed> $roles */
     public function setRoles(array $roles): self
     {
         $this->roles = array_values(array_unique(array_filter(
@@ -88,6 +94,7 @@ class AdminUser implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    #[\Override]
     public function getPassword(): string
     {
         return $this->passwordHash;
@@ -100,6 +107,7 @@ class AdminUser implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    #[\Override]
     public function eraseCredentials(): void
     {
         // В сущности не хранятся временные чувствительные данные.

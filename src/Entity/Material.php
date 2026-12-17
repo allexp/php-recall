@@ -46,7 +46,10 @@ class Material
 
     #[ORM\Column(type: Types::TEXT)]
     #[Assert\NotBlank(message: 'Укажите slug материала.')]
-    #[Assert\Regex(pattern: '/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/', message: 'Используйте строчные латинские буквы, цифры, дефисы и подчёркивания.')]
+    #[Assert\Regex(
+        pattern: '/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/',
+        message: 'Используйте строчные латинские буквы, цифры, дефисы и подчёркивания.',
+    )]
     private string $slug = '';
 
     #[ORM\Column(type: Types::TEXT, options: ['default' => ''])]
@@ -59,7 +62,10 @@ class Material
     private string $fullDescription = '';
 
     #[ORM\Column(name: 'content_format', type: Types::TEXT, options: ['default' => self::FORMAT_HTML])]
-    #[Assert\Choice(choices: [self::FORMAT_HTML, self::FORMAT_MARKDOWN, self::FORMAT_TEXT], message: 'Выберите допустимый формат содержимого.')]
+    #[Assert\Choice(
+        choices: [self::FORMAT_HTML, self::FORMAT_MARKDOWN, self::FORMAT_TEXT],
+        message: 'Выберите допустимый формат содержимого.',
+    )]
     private string $contentFormat = self::FORMAT_HTML;
 
     #[ORM\Column(name: 'source_url', type: Types::TEXT, nullable: true)]
@@ -77,12 +83,22 @@ class Material
     private string $updatedAt;
 
     /** @var Collection<int, CodeExample> */
-    #[ORM\OneToMany(targetEntity: CodeExample::class, mappedBy: 'material', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(
+        targetEntity: CodeExample::class,
+        mappedBy: 'material',
+        cascade: ['persist', 'remove'],
+        orphanRemoval: true,
+    )]
     #[ORM\OrderBy(['position' => 'ASC', 'id' => 'ASC'])]
     private Collection $codeExamples;
 
     /** @var Collection<int, MaterialSection> */
-    #[ORM\OneToMany(targetEntity: MaterialSection::class, mappedBy: 'material', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(
+        targetEntity: MaterialSection::class,
+        mappedBy: 'material',
+        cascade: ['persist', 'remove'],
+        orphanRemoval: true,
+    )]
     #[ORM\OrderBy(['position' => 'ASC', 'id' => 'ASC'])]
     private Collection $sections;
 

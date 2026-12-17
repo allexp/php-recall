@@ -11,14 +11,20 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\IdField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\SlugField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 
-/** Настраивает управление системными типами материалов. */
+/**
+ * Настраивает управление системными типами материалов.
+ *
+ * @extends AbstractCrudController<MaterialType>
+ */
 final class MaterialTypeCrudController extends AbstractCrudController
 {
+    #[\Override]
     public static function getEntityFqcn(): string
     {
         return MaterialType::class;
     }
 
+    #[\Override]
     public function configureCrud(Crud $crud): Crud
     {
         return $crud
@@ -28,6 +34,7 @@ final class MaterialTypeCrudController extends AbstractCrudController
             ->setDefaultSort(['title' => 'ASC']);
     }
 
+    #[\Override]
     public function configureFields(string $pageName): iterable
     {
         yield IdField::new('id', 'ID')->hideOnForm();

@@ -14,14 +14,20 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\SlugField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextEditorField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 
-/** Настраивает управление разделами учебных материалов. */
+/**
+ * Настраивает управление разделами учебных материалов.
+ *
+ * @extends AbstractCrudController<MaterialSection>
+ */
 final class MaterialSectionCrudController extends AbstractCrudController
 {
+    #[\Override]
     public static function getEntityFqcn(): string
     {
         return MaterialSection::class;
     }
 
+    #[\Override]
     public function configureCrud(Crud $crud): Crud
     {
         return $crud
@@ -32,6 +38,7 @@ final class MaterialSectionCrudController extends AbstractCrudController
             ->setPaginatorPageSize(30);
     }
 
+    #[\Override]
     public function configureFields(string $pageName): iterable
     {
         yield IdField::new('id', 'ID')->hideOnForm();

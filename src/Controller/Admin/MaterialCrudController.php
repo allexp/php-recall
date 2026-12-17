@@ -21,14 +21,20 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\UrlField;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\EntityFilter;
 
-/** Настраивает управление учебными материалами. */
+/**
+ * Настраивает управление учебными материалами.
+ *
+ * @extends AbstractCrudController<Material>
+ */
 final class MaterialCrudController extends AbstractCrudController
 {
+    #[\Override]
     public static function getEntityFqcn(): string
     {
         return Material::class;
     }
 
+    #[\Override]
     public function configureCrud(Crud $crud): Crud
     {
         return $crud
@@ -39,11 +45,13 @@ final class MaterialCrudController extends AbstractCrudController
             ->setPaginatorPageSize(30);
     }
 
+    #[\Override]
     public function configureAssets(Assets $assets): Assets
     {
         return $assets->addJsFile('admin-material-category-filter.js');
     }
 
+    #[\Override]
     public function configureFilters(Filters $filters): Filters
     {
         return $filters
@@ -61,6 +69,7 @@ final class MaterialCrudController extends AbstractCrudController
             );
     }
 
+    #[\Override]
     public function configureFields(string $pageName): iterable
     {
         yield IdField::new('id', 'ID')->hideOnForm();

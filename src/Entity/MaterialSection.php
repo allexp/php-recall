@@ -35,7 +35,10 @@ class MaterialSection
 
     #[ORM\Column(type: Types::TEXT)]
     #[Assert\NotBlank(message: 'Укажите slug раздела.')]
-    #[Assert\Regex(pattern: '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', message: 'Используйте строчные латинские буквы, цифры и дефисы.')]
+    #[Assert\Regex(
+        pattern: '/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+        message: 'Используйте строчные латинские буквы, цифры и дефисы.',
+    )]
     private string $slug = '';
 
     #[ORM\Column(type: Types::TEXT, options: ['default' => ''])]
@@ -46,7 +49,12 @@ class MaterialSection
     private int $position = 0;
 
     /** @var Collection<int, CodeExample> */
-    #[ORM\OneToMany(targetEntity: CodeExample::class, mappedBy: 'section', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(
+        targetEntity: CodeExample::class,
+        mappedBy: 'section',
+        cascade: ['persist', 'remove'],
+        orphanRemoval: true,
+    )]
     #[ORM\OrderBy(['position' => 'ASC', 'id' => 'ASC'])]
     private Collection $codeExamples;
 

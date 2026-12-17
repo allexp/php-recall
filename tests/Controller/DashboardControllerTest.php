@@ -5,20 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\AdminUser;
-use App\Kernel;
 use App\Tests\Support\ResetsDatabase;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /** Проверяет доступ и стандартную оболочку EasyAdmin. */
 final class DashboardControllerTest extends WebTestCase
 {
     use ResetsDatabase;
-
-    protected static function getKernelClass(): string
-    {
-        return Kernel::class;
-    }
 
     public function testRedirectsGuestToSeparateAdminLogin(): void
     {
@@ -63,25 +56,29 @@ final class DashboardControllerTest extends WebTestCase
             self::assertRouteSame('admin_change_password');
             self::assertSelectorExists('form input[name="current_password"]');
 
-            foreach ([
+            foreach (
+                [
                 '/admin/material/new',
                 '/admin/material-type/new',
                 '/admin/category/new',
                 '/admin/material-section/new',
                 '/admin/code-example/new',
-            ] as $path) {
+                ] as $path
+            ) {
                 $client->request('GET', $path);
                 self::assertResponseIsSuccessful();
                 self::assertSelectorExists('form');
             }
 
-            foreach ([
+            foreach (
+                [
                 '/admin/material?query=__missing__',
                 '/admin/material-type?query=__missing__',
                 '/admin/category?query=__missing__',
                 '/admin/material-section?query=__missing__',
                 '/admin/code-example?query=__missing__',
-            ] as $path) {
+                ] as $path
+            ) {
                 $client->request('GET', $path);
                 self::assertResponseIsSuccessful();
             }
@@ -89,7 +86,7 @@ final class DashboardControllerTest extends WebTestCase
             $client->click($crawler->selectLink('Выйти')->link());
             self::assertResponseRedirects('/admin/login');
         } finally {
-            $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+            $entityManager = $this->entityManager();
             $storedAdmin = $entityManager->getRepository(AdminUser::class)->findOneBy([
                 'email' => 'dashboard-test@example.com',
             ]);

@@ -13,14 +13,20 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\IdField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\IntegerField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 
-/** Настраивает управление примерами исходного кода. */
+/**
+ * Настраивает управление примерами исходного кода.
+ *
+ * @extends AbstractCrudController<CodeExample>
+ */
 final class CodeExampleCrudController extends AbstractCrudController
 {
+    #[\Override]
     public static function getEntityFqcn(): string
     {
         return CodeExample::class;
     }
 
+    #[\Override]
     public function configureCrud(Crud $crud): Crud
     {
         return $crud
@@ -31,6 +37,7 @@ final class CodeExampleCrudController extends AbstractCrudController
             ->setPaginatorPageSize(30);
     }
 
+    #[\Override]
     public function configureFields(string $pageName): iterable
     {
         yield IdField::new('id', 'ID')->hideOnForm();

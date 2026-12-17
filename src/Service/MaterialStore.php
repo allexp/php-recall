@@ -13,7 +13,11 @@ final class MaterialStore
     {
     }
 
-    /** Возвращает каталог функций в формате публичного API. */
+    /**
+     * Возвращает каталог функций в формате публичного API.
+     *
+     * @return array<string, array{title: string, functions: list<string>}>
+     */
     public function functionCatalog(): array
     {
         $rows = $this->database->fetchAllAssociative(
@@ -35,19 +39,37 @@ final class MaterialStore
         return $catalog;
     }
 
-    /** Возвращает каталог концепций, сгруппированный по категориям. */
+    /**
+     * Возвращает каталог концепций, сгруппированный по категориям.
+     *
+     * @return array<string, array{
+     *     title: string,
+     *     materials: list<array{title: string, slug: string, short_description: string}>
+     * }>
+     */
     public function conceptCatalog(): array
     {
         return $this->materialCatalog('concept');
     }
 
-    /** Возвращает каталог фреймворков, сгруппированный по категориям. */
+    /**
+     * Возвращает каталог фреймворков, сгруппированный по категориям.
+     *
+     * @return array<string, array{
+     *     title: string,
+     *     materials: list<array{title: string, slug: string, short_description: string}>
+     * }>
+     */
     public function frameworkCatalog(): array
     {
         return $this->materialCatalog('framework');
     }
 
-    /** Возвращает типы материалов для построения публичного меню. */
+    /**
+     * Возвращает типы материалов для построения публичного меню.
+     *
+     * @return list<array{code: string, title: string}>
+     */
     public function materialTypes(): array
     {
         $rows = $this->database->fetchAllAssociative(
@@ -60,7 +82,14 @@ final class MaterialStore
         ], $rows);
     }
 
-    /** Возвращает каталог материалов указанного типа, сгруппированный по категориям. */
+    /**
+     * Возвращает каталог материалов указанного типа, сгруппированный по категориям.
+     *
+     * @return array<string, array{
+     *     title: string,
+     *     materials: list<array{title: string, slug: string, short_description: string}>
+     * }>
+     */
     public function materialCatalog(string $typeCode): array
     {
         $rows = $this->database->fetchAllAssociative(
@@ -99,7 +128,11 @@ final class MaterialStore
         ) !== false;
     }
 
-    /** Возвращает имена всех функций каталога. */
+    /**
+     * Возвращает имена всех функций каталога.
+     *
+     * @return list<string>
+     */
     public function functionNames(): array
     {
         return $this->database->fetchFirstColumn(
@@ -187,7 +220,12 @@ final class MaterialStore
     /**
      * Заменяет подсекции материала и связанные с ними примеры кода.
      *
-     * @param list<array{title: string, slug: string, description: string, examples?: list<array{title?: string, language: string, code: string}>}> $sections
+     * @param list<array{
+     *     title: string,
+     *     slug: string,
+     *     description: string,
+     *     examples?: list<array{title?: string, language: string, code: string}>
+     * }> $sections
      */
     public function replaceSections(int $materialId, array $sections): void
     {
@@ -212,7 +250,11 @@ final class MaterialStore
         });
     }
 
-    /** Возвращает материал вместе с упорядоченными примерами кода. */
+    /**
+     * Возвращает материал вместе с упорядоченными примерами кода.
+     *
+     * @return array<string, mixed>|null
+     */
     public function material(string $typeCode, string $slug): ?array
     {
         $material = $this->database->fetchAssociative(
@@ -261,7 +303,17 @@ final class MaterialStore
         );
     }
 
-    /** Возвращает документацию функции или null, если она ещё не загружена. */
+    /**
+     * Возвращает документацию функции или null, если она ещё не загружена.
+     *
+     * @return array{
+     *     definition: string,
+     *     short_description: string,
+     *     full_description: string,
+     *     content_format: string,
+     *     source_url: string|null
+     * }|null
+     */
     public function functionDocumentation(string $function): ?array
     {
         $material = $this->database->fetchAssociative(
@@ -276,7 +328,13 @@ final class MaterialStore
             return null;
         }
 
-        return $material;
+        return [
+            'definition' => (string) $material['definition'],
+            'short_description' => (string) $material['short_description'],
+            'full_description' => (string) $material['full_description'],
+            'content_format' => (string) $material['content_format'],
+            'source_url' => $material['source_url'] === null ? null : (string) $material['source_url'],
+        ];
     }
 
     /** Сохраняет загруженную документацию существующей функции. */

@@ -8,6 +8,7 @@ use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use RuntimeException;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /** Загружает и разбирает страницы официального PHP Manual. */
@@ -17,17 +18,26 @@ final class ManualService
     {
     }
 
-    /** Загружает актуальную документацию функции из PHP Manual. */
+    /**
+     * Загружает актуальную документацию функции из PHP Manual.
+     *
+     * @return array{definition: string, short_description: string, full_description: string, source_url: string}
+     */
     public function fetch(string $function): array
     {
         // В адресах PHP Manual символы подчёркивания в именах функций заменяются дефисами.
         $source = 'https://www.php.net/manual/ru/function.' . str_replace('_', '-', $function) . '.php';
-        $response = $this->httpClient->request('GET', $source);
-        if ($response->getStatusCode() !== 200) {
-            throw new RuntimeException('PHP Manual вернул ошибку при загрузке страницы.');
+        try {
+            $response = $this->httpClient->request('GET', $source);
+            if ($response->getStatusCode() !== 200) {
+                throw new RuntimeException('PHP Manual вернул ошибку при загрузке страницы.');
+            }
+            $html = $response->getContent();
+        } catch (HttpClientException $exception) {
+            throw new RuntimeException('Не удалось загрузить страницу PHP Manual.', previous: $exception);
         }
 
-        return $this->parse($response->getContent(), $source);
+        return $this->parse($html, $source);
     }
 
     /**
@@ -37,18 +47,32 @@ final class ManualService
      */
     private function parse(string $html, string $source): array
     {
+        if ($html === '' || trim($html) === '') {
+            throw new RuntimeException('PHP Manual вернул пустую страницу.');
+        }
+
         $document = new DOMDocument();
-        // Документация может содержать разметку, не соответствующую строгому HTML,
-        // поэтому диагностические сообщения libxml обрабатываются внутри сервиса.
-        libxml_use_internal_errors(true);
-        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
-        libxml_clear_errors();
+        // HTML из справочника может содержать разметку, которую libxml считает некорректной.
+        $previous = libxml_use_internal_errors(true);
+        try {
+            if (!$document->loadHTML($html, LIBXML_NONET)) {
+                throw new RuntimeException('Не удалось разобрать страницу PHP Manual.');
+            }
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+
         $xpath = new DOMXPath($document);
-        $purpose = trim((string) $xpath->evaluate('string(//*[contains(concat(" ", normalize-space(@class), " "), " refpurpose ")][1])'));
-        $synopsisNode = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " methodsynopsis ")][1]')->item(0);
-        $synopsis = preg_replace('/\s+/u', ' ', trim($synopsisNode?->textContent ?? '')) ?? '';
+        $purpose = $this->firstText($xpath, 'refpurpose');
+        $synopsis = preg_replace('/\\s+/u', ' ', $this->firstText($xpath, 'methodsynopsis')) ?? '';
+        $sections = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " refsect1 ")]');
+        if ($sections === false) {
+            throw new RuntimeException('Не удалось найти разделы PHP Manual.');
+        }
+
         $full = '';
-        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " refsect1 ")]') as $section) {
+        foreach ($sections as $section) {
             if ($section instanceof DOMElement) {
                 $full .= $document->saveHTML($section);
             }
@@ -65,13 +89,26 @@ final class ManualService
         ];
     }
 
+    private function firstText(DOMXPath $xpath, string $class): string
+    {
+        $text = $xpath->evaluate(sprintf(
+            'string((//*[contains(concat(" ", normalize-space(@class), " "), " %s ")])[1])',
+            $class,
+        ));
+
+        return is_string($text) ? trim($text) : '';
+    }
+
     /**
      * Оставляет безопасную разметку документации и нормализует внешние ссылки.
      */
     private function sanitize(string $html): string
     {
         $html = preg_replace('#<(script|style|form|button|nav|svg|img)[^>]*>.*?</\1>#is', '', $html) ?? $html;
-        $html = strip_tags($html, '<section><div><h2><h3><h4><p><pre><code><ul><ol><li><dl><dt><dd><table><thead><tbody><tr><th><td><strong><em><a><blockquote><span><var>');
+        $html = strip_tags($html, [
+            'section', 'div', 'h2', 'h3', 'h4', 'p', 'pre', 'code', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+            'table', 'thead', 'tbody', 'tr', 'th', 'td', 'strong', 'em', 'a', 'blockquote', 'span', 'var',
+        ]);
         $html = preg_replace('/\s+(class|id|style|data-[\w-]+)=("[^"]*"|\'[^\']*\')/i', '', $html) ?? $html;
 
         return preg_replace_callback('/href=("|\')([^"\']+)\1/i', static function (array $match): string {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Service\ConceptCatalog;
+use App\Service\FunctionCatalog;
 use App\Service\MaterialStore;
 use App\Tests\Support\CreatesTestDatabase;
 use Doctrine\DBAL\Connection;
@@ -17,6 +19,7 @@ final class MaterialStoreTest extends TestCase
 
     private Connection $database;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->database = $this->createTestDatabase();
@@ -44,6 +47,7 @@ final class MaterialStoreTest extends TestCase
         }
 
         self::assertSame($catalog, $store->functionCatalog());
+        self::assertSame($catalog, (new FunctionCatalog($store))->all());
         self::assertSame(['array_filter', 'array_map'], $store->functionNames());
         self::assertTrue($store->containsFunction('array_map'));
         self::assertFalse($store->containsFunction('strlen'));
@@ -112,7 +116,9 @@ final class MaterialStoreTest extends TestCase
         self::assertSame([0, 1], array_column($material['code_examples'], 'position'));
 
         $store->replaceCodeExamples($materialId, []);
-        self::assertSame([], $store->material('concept', 'solid')['code_examples']);
+        $updated = $store->material('concept', 'solid');
+        self::assertNotNull($updated);
+        self::assertSame([], $updated['code_examples']);
     }
 
     public function testStoresIndependentlyExpandableConceptSections(): void
@@ -192,6 +198,9 @@ final class MaterialStoreTest extends TestCase
         ]);
 
         self::assertSame(['architecture'], array_keys($store->conceptCatalog()));
+        $concepts = new ConceptCatalog($store);
+        self::assertSame($store->conceptCatalog(), $concepts->all());
+        self::assertNull($concepts->get('service-container'));
         self::assertSame(['laravel'], array_keys($store->frameworkCatalog()));
         self::assertSame('service-container', $store->frameworkCatalog()['laravel']['materials'][0]['slug']);
     }
@@ -214,7 +223,9 @@ final class MaterialStoreTest extends TestCase
         );
 
         $store->deleteMaterial('concept', 'hexagonal-architecture');
-        self::assertSame($id, $store->material('article', 'hexagonal-architecture')['id']);
+        $article = $store->material('article', 'hexagonal-architecture');
+        self::assertNotNull($article);
+        self::assertSame($id, $article['id']);
         $store->deleteMaterial('article', 'hexagonal-architecture');
         self::assertNull($store->material('article', 'hexagonal-architecture'));
         self::assertSame([], $store->materialCatalog('article'));

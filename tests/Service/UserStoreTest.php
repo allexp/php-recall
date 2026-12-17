@@ -16,6 +16,7 @@ final class UserStoreTest extends TestCase
 
     private Connection $database;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->database = $this->createTestDatabase();

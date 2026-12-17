@@ -2,6 +2,7 @@
 <ruleset name="PHP Recall">
     <file>src</file>
     <file>tests</file>
+    <file>tools/psalm</file>
     <arg name="extensions" value="php"/>
     <arg value="s"/>
     <rule ref="PSR12"/>

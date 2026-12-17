@@ -35,9 +35,13 @@ final class TaskStore
             return null;
         }
 
-        $task['id'] = (int) $task['id'];
-
-        return $task;
+        return [
+            'id' => (int) $task['id'],
+            'difficulty' => (string) $task['difficulty'],
+            'title' => (string) $task['title'],
+            'description' => (string) $task['description'],
+            'starter_code' => (string) $task['starter_code'],
+        ];
     }
 
     /** Возвращает вариант решения по идентификатору задачи. */

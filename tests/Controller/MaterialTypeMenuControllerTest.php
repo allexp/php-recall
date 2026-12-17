@@ -7,7 +7,6 @@ namespace App\Tests\Controller;
 use App\Entity\Category;
 use App\Entity\Material;
 use App\Entity\MaterialType;
-use App\Kernel;
 use App\Tests\Support\ResetsDatabase;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -15,11 +14,6 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 final class MaterialTypeMenuControllerTest extends WebTestCase
 {
     use ResetsDatabase;
-
-    protected static function getKernelClass(): string
-    {
-        return Kernel::class;
-    }
 
     public function testAddedTypeAppearsInMenuAndIsAvailableThroughApi(): void
     {
@@ -48,7 +42,11 @@ final class MaterialTypeMenuControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(
             'Архитектура',
-            json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['architecture']['title'],
+            json_decode(
+                (string) $client->getResponse()->getContent(),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            )['architecture']['title'],
         );
 
         $client->request('GET', '/api/material-types/article/hexagonal_architecture');

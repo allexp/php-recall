@@ -15,14 +15,20 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\SlugField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\EntityFilter;
 
-/** Настраивает управление категориями материалов. */
+/**
+ * Настраивает управление категориями материалов.
+ *
+ * @extends AbstractCrudController<Category>
+ */
 final class CategoryCrudController extends AbstractCrudController
 {
+    #[\Override]
     public static function getEntityFqcn(): string
     {
         return Category::class;
     }
 
+    #[\Override]
     public function configureCrud(Crud $crud): Crud
     {
         return $crud
@@ -32,12 +38,14 @@ final class CategoryCrudController extends AbstractCrudController
             ->setDefaultSort(['position' => 'ASC', 'title' => 'ASC']);
     }
 
+    #[\Override]
     public function configureFilters(Filters $filters): Filters
     {
         return $filters
             ->add(EntityFilter::new('type', 'Тип')->autocomplete());
     }
 
+    #[\Override]
     public function configureFields(string $pageName): iterable
     {
         yield IdField::new('id', 'ID')->hideOnForm();

@@ -21,6 +21,12 @@ final class AdminUserEntityTest extends TestCase
         self::assertSame(['ROLE_EDITOR', 'ROLE_ADMIN'], $admin->getRoles());
     }
 
+    public function testRequiresEmailForAuthentication(): void
+    {
+        $this->expectException(\LogicException::class);
+        (new AdminUser())->getUserIdentifier();
+    }
+
     public function testStoresOnlyPasswordHash(): void
     {
         $admin = (new AdminUser())->setPassword('$2y$hash');

@@ -18,11 +18,13 @@ use Symfony\Component\HttpFoundation\Response;
 )]
 final class DashboardController extends AbstractDashboardController
 {
+    #[\Override]
     public function index(): Response
     {
         return $this->render('admin/dashboard.html.twig');
     }
 
+    #[\Override]
     public function configureDashboard(): Dashboard
     {
         return Dashboard::new()
@@ -30,6 +32,7 @@ final class DashboardController extends AbstractDashboardController
             ->setFaviconPath('favicon.png');
     }
 
+    #[\Override]
     public function configureMenuItems(): iterable
     {
         yield MenuItem::linkToDashboard('Главная', 'fa fa-house');

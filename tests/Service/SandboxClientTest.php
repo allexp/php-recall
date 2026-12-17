@@ -54,6 +54,7 @@ final class SandboxClientTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{MockResponse|\Closure}> */
     public static function failedRequests(): iterable
     {
         yield 'нет соединения' => [static function (): never {

@@ -31,12 +31,12 @@ final class SandboxClient
             throw new \InvalidArgumentException('Код не должен превышать 20 КБ.');
         }
         if (!str_contains($code, '<?php')) {
-            $code = "<?php\n".$code;
+            $code = "<?php\n" . $code;
         }
 
         try {
-            $response = $this->httpClient->request('POST', rtrim($this->runnerUrl, '/').'/run', [
-                'headers' => ['Authorization' => 'Bearer '.$this->runnerToken],
+            $response = $this->httpClient->request('POST', rtrim($this->runnerUrl, '/') . '/run', [
+                'headers' => ['Authorization' => 'Bearer ' . $this->runnerToken],
                 'json' => ['code' => $code],
                 'timeout' => self::TIMEOUT_SECONDS,
                 'max_duration' => self::TIMEOUT_SECONDS,

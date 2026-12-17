@@ -15,7 +15,10 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /** Импортирует документацию PHP-функций в базу учебных материалов. */
-#[AsCommand(name: 'app:import-function-documentation', description: 'Загружает документацию функций из PHP Manual в базу материалов')]
+#[AsCommand(
+    name: 'app:import-function-documentation',
+    description: 'Загружает документацию функций из PHP Manual в базу материалов',
+)]
 final class ImportFunctionDocumentationCommand extends Command
 {
     public function __construct(
@@ -25,6 +28,7 @@ final class ImportFunctionDocumentationCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -32,12 +36,13 @@ final class ImportFunctionDocumentationCommand extends Command
             ->addOption('refresh', null, InputOption::VALUE_NONE, 'Обновить уже загруженную документацию');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
         $requested = $input->getArgument('functions');
         $functions = $requested === [] ? $this->materials->functionNames() : array_values(array_unique($requested));
-        $refresh = (bool) $input->getOption('refresh');
+        $refresh = $input->getOption('refresh');
         $imported = 0;
         $skipped = 0;
         $failed = [];

@@ -55,7 +55,11 @@ final class AuthController extends AbstractController
             }
         }
 
-        return $this->render('auth/register.html.twig', ['errors' => $errors, 'email' => $email, 'csrf_token' => $csrf->get($request, 'register')]);
+        return $this->render('auth/register.html.twig', [
+            'errors' => $errors,
+            'email' => $email,
+            'csrf_token' => $csrf->get($request, 'register'),
+        ]);
     }
 
     #[Route('/login', name: 'app_login', methods: ['GET', 'POST'])]
@@ -73,7 +77,10 @@ final class AuthController extends AbstractController
                 $error = 'Сессия формы устарела. Обновите страницу и попробуйте снова.';
             } else {
                 $user = $users->findByEmail($email);
-                if ($user === null || !password_verify((string) $request->request->get('password'), $user['password_hash'])) {
+                if (
+                    $user === null
+                    || !password_verify((string) $request->request->get('password'), $user['password_hash'])
+                ) {
                     $error = 'Неверный email или пароль.';
                 } else {
                     $this->authenticate($request, (int) $user['id'], (string) $user['email']);
@@ -83,7 +90,11 @@ final class AuthController extends AbstractController
             }
         }
 
-        return $this->render('auth/login.html.twig', ['error' => $error, 'email' => $email, 'csrf_token' => $csrf->get($request, 'login')]);
+        return $this->render('auth/login.html.twig', [
+            'error' => $error,
+            'email' => $email,
+            'csrf_token' => $csrf->get($request, 'login'),
+        ]);
     }
 
     #[Route('/logout', name: 'app_logout', methods: ['POST'])]

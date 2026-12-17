@@ -34,7 +34,11 @@ final class UserStore
         );
     }
 
-    /** Возвращает пользователя по email или null. */
+    /**
+     * Возвращает пользователя по email или null.
+     *
+     * @return array{id: int, email: string, password_hash: string}|null
+     */
     public function findByEmail(string $email): ?array
     {
         $user = $this->database->fetchAssociative(
@@ -45,12 +49,18 @@ final class UserStore
             return null;
         }
 
-        $user['id'] = (int) $user['id'];
-
-        return $user;
+        return [
+            'id' => (int) $user['id'],
+            'email' => (string) $user['email'],
+            'password_hash' => (string) $user['password_hash'],
+        ];
     }
 
-    /** Возвращает список функций, которые пользователь отметил как известные. */
+    /**
+     * Возвращает список функций, которые пользователь отметил как известные.
+     *
+     * @return list<string>
+     */
     public function knownFunctions(int $userId): array
     {
         return $this->knownItems($userId, 'function');
@@ -62,7 +72,11 @@ final class UserStore
         $this->setItemKnown($userId, 'function', $function, $known);
     }
 
-    /** Возвращает список концепций, которые пользователь отметил как известные. */
+    /**
+     * Возвращает список концепций, которые пользователь отметил как известные.
+     *
+     * @return list<string>
+     */
     public function knownConcepts(int $userId): array
     {
         return $this->knownItems($userId, 'concept');
@@ -74,7 +88,11 @@ final class UserStore
         $this->setItemKnown($userId, 'concept', $slug, $known);
     }
 
-    /** Возвращает список карточек фреймворков, которые пользователь отметил как известные. */
+    /**
+     * Возвращает список карточек фреймворков, которые пользователь отметил как известные.
+     *
+     * @return list<string>
+     */
     public function knownFrameworks(int $userId): array
     {
         return $this->knownItems($userId, 'framework');

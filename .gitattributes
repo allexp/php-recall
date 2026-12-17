@@ -1,0 +1,3 @@
+/src/**/*.php text eol=lf
+/tests/**/*.php text eol=lf
+/tools/psalm/*.php text eol=lf

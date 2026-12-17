@@ -25,7 +25,10 @@ class MaterialType
 
     #[ORM\Column(type: Types::TEXT)]
     #[Assert\NotBlank(message: 'Укажите код типа материала.')]
-    #[Assert\Regex(pattern: '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', message: 'Используйте строчные латинские буквы, цифры и дефисы.')]
+    #[Assert\Regex(
+        pattern: '/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+        message: 'Используйте строчные латинские буквы, цифры и дефисы.',
+    )]
     private string $code = '';
 
     #[ORM\Column(type: Types::TEXT)]

@@ -33,7 +33,8 @@ final class MaterialCrudControllerConfigurationTest extends TestCase
         self::assertNotTrue($filters['category']->getAsDto()->getFormTypeOption('autocomplete'));
         self::assertSame(
             'true',
-            $filters['category']->getAsDto()->getFormTypeOption('value_type_options.attr.data-material-category-target'),
+            $filters['category']->getAsDto()
+                ->getFormTypeOption('value_type_options.attr.data-material-category-target'),
         );
         self::assertIsCallable(
             $filters['category']->getAsDto()->getFormTypeOption('value_type_options.choice_attr'),

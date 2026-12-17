@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\AdminUser;
-use App\Kernel;
 use App\Tests\Support\ResetsDatabase;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -15,11 +13,6 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class ChangePasswordControllerTest extends WebTestCase
 {
     use ResetsDatabase;
-
-    protected static function getKernelClass(): string
-    {
-        return Kernel::class;
-    }
 
     public function testRedirectsGuestToAdminLogin(): void
     {
@@ -37,6 +30,7 @@ final class ChangePasswordControllerTest extends WebTestCase
         $entityManager = $this->resetDatabase();
         $admin = (new AdminUser())->setEmail('change-password@example.com');
         $passwordHasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+        self::assertInstanceOf(UserPasswordHasherInterface::class, $passwordHasher);
         $admin->setPassword($passwordHasher->hashPassword($admin, 'current-password'));
         $entityManager->persist($admin);
         $entityManager->flush();
@@ -55,7 +49,7 @@ final class ChangePasswordControllerTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextContains('.alert-success', 'Пароль успешно изменён.');
 
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $entityManager = $this->entityManager();
         $entityManager->clear();
         $storedAdmin = $entityManager->getRepository(AdminUser::class)->findOneBy([
             'email' => 'change-password@example.com',
@@ -71,6 +65,7 @@ final class ChangePasswordControllerTest extends WebTestCase
         $entityManager = $this->resetDatabase();
         $admin = (new AdminUser())->setEmail('invalid-password@example.com');
         $passwordHasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+        self::assertInstanceOf(UserPasswordHasherInterface::class, $passwordHasher);
         $originalHash = $passwordHasher->hashPassword($admin, 'current-password');
         $admin->setPassword($originalHash);
         $entityManager->persist($admin);
@@ -90,7 +85,7 @@ final class ChangePasswordControllerTest extends WebTestCase
         self::assertSelectorTextContains('body', 'Новый пароль должен содержать не менее 12 символов.');
         self::assertSelectorTextContains('body', 'Новый пароль и его подтверждение не совпадают.');
 
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $entityManager = $this->entityManager();
         $entityManager->clear();
         $storedAdmin = $entityManager->getRepository(AdminUser::class)->findOneBy([
             'email' => 'invalid-password@example.com',

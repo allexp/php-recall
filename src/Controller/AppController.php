@@ -47,7 +47,10 @@ final class AppController extends AbstractController
             static fn (mixed $time): bool => is_int($time) && $time > time() - 60,
         ));
         if (count($runs) >= 10) {
-            return $this->json(['error' => 'Слишком много запусков. Повторите через минуту.'], Response::HTTP_TOO_MANY_REQUESTS);
+            return $this->json(
+                ['error' => 'Слишком много запусков. Повторите через минуту.'],
+                Response::HTTP_TOO_MANY_REQUESTS,
+            );
         }
         $runs[] = time();
         $request->getSession()->set('_sandbox_runs', $runs);
@@ -86,14 +89,24 @@ final class AppController extends AbstractController
     }
 
     /** Возвращает категории и карточки произвольного типа материалов. */
-    #[Route('/api/material-types/{typeCode}', name: 'api_material_type_catalog', requirements: ['typeCode' => '[a-z0-9]+(?:-[a-z0-9]+)*'], methods: ['GET'])]
+    #[Route(
+        '/api/material-types/{typeCode}',
+        name: 'api_material_type_catalog',
+        requirements: ['typeCode' => '[a-z0-9]+(?:-[a-z0-9]+)*'],
+        methods: ['GET'],
+    )]
     public function materialTypeCatalog(string $typeCode, MaterialStore $materials): JsonResponse
     {
         return $this->json($materials->materialCatalog($typeCode));
     }
 
     /** Возвращает полное описание материала произвольного типа. */
-    #[Route('/api/material-types/{typeCode}/{slug}', name: 'api_material_type', requirements: ['typeCode' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'slug' => '[a-z0-9]+(?:[-_][a-z0-9]+)*'], methods: ['GET'])]
+    #[Route(
+        '/api/material-types/{typeCode}/{slug}',
+        name: 'api_material_type',
+        requirements: ['typeCode' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'slug' => '[a-z0-9]+(?:[-_][a-z0-9]+)*'],
+        methods: ['GET'],
+    )]
     public function materialType(string $typeCode, string $slug, MaterialStore $materials): JsonResponse
     {
         $material = $materials->material($typeCode, $slug);
@@ -114,11 +127,18 @@ final class AppController extends AbstractController
     }
 
     /** Возвращает одну случайную задачу выбранной сложности. */
-    #[Route('/api/tasks/{difficulty}', name: 'api_task', requirements: ['difficulty' => 'easy|medium|hard'], methods: ['GET'])]
+    #[Route(
+        '/api/tasks/{difficulty}',
+        name: 'api_task',
+        requirements: ['difficulty' => 'easy|medium|hard'],
+        methods: ['GET'],
+    )]
     public function task(string $difficulty, TaskStore $tasks): JsonResponse
     {
         $task = $tasks->random($difficulty);
-        return $task === null ? $this->json(['error' => 'Задачи этого уровня пока не добавлены.'], Response::HTTP_NOT_FOUND) : $this->json($task);
+        return $task === null
+            ? $this->json(['error' => 'Задачи этого уровня пока не добавлены.'], Response::HTTP_NOT_FOUND)
+            : $this->json($task);
     }
 
     /** Возвращает эталонное решение задачи. */
@@ -126,7 +146,9 @@ final class AppController extends AbstractController
     public function taskSolution(int $id, TaskStore $tasks): JsonResponse
     {
         $solution = $tasks->solution($id);
-        return $solution === null ? $this->json(['error' => 'Задача не найдена.'], Response::HTTP_NOT_FOUND) : $this->json(['solution' => $solution]);
+        return $solution === null
+            ? $this->json(['error' => 'Задача не найдена.'], Response::HTTP_NOT_FOUND)
+            : $this->json(['solution' => $solution]);
     }
 
     /** Возвращает полное описание концепции с раскрываемыми подсекциями. */
@@ -180,13 +202,12 @@ final class AppController extends AbstractController
         FunctionCatalog $catalog,
         MaterialStore $materials,
         ManualService $manual,
-    ): JsonResponse
-    {
-        if (!$catalog->contains($function)) {
-            return $this->json(['error' => 'Функция не найдена в каталоге.'], Response::HTTP_NOT_FOUND);
-        }
-
+    ): JsonResponse {
         try {
+            if (!$catalog->contains($function)) {
+                return $this->json(['error' => 'Функция не найдена в каталоге.'], Response::HTTP_NOT_FOUND);
+            }
+
             $documentation = $materials->functionDocumentation($function);
             if ($documentation === null) {
                 $loaded = $manual->fetch($function);
@@ -204,16 +225,16 @@ final class AppController extends AbstractController
                 throw new \RuntimeException('Не удалось сохранить документацию функции.');
             }
 
-            $summary = '<p>'.htmlspecialchars(
-                (string) $documentation['short_description'],
+            $summary = '<p>' . htmlspecialchars(
+                $documentation['short_description'],
                 ENT_QUOTES | ENT_SUBSTITUTE,
                 'UTF-8',
-            ).'</p>';
-            $summary .= '<pre><code>'.htmlspecialchars(
-                (string) $documentation['definition'],
+            ) . '</p>';
+            $summary .= '<pre><code>' . htmlspecialchars(
+                $documentation['definition'],
                 ENT_QUOTES | ENT_SUBSTITUTE,
                 'UTF-8',
-            ).'</code></pre>';
+            ) . '</code></pre>';
 
             return $this->json([
                 'definition' => $documentation['definition'],
@@ -222,8 +243,11 @@ final class AppController extends AbstractController
                 'full' => $documentation['full_description'],
                 'source' => $documentation['source_url'],
             ]);
-        } catch (\Throwable $exception) {
-            return $this->json(['error' => $exception->getMessage()], Response::HTTP_BAD_GATEWAY);
+        } catch (\Throwable) {
+            return $this->json(
+                ['error' => 'Не удалось загрузить документацию функции.'],
+                Response::HTTP_BAD_GATEWAY,
+            );
         }
     }
 
@@ -244,7 +268,12 @@ final class AppController extends AbstractController
     }
 
     /** Изменяет отметку «знаю» для функции. */
-    #[Route('/api/knowledge/{function}', name: 'api_knowledge_update', requirements: ['function' => '[a-z0-9_]+'], methods: ['PUT', 'DELETE'])]
+    #[Route(
+        '/api/knowledge/{function}',
+        name: 'api_knowledge_update',
+        requirements: ['function' => '[a-z0-9_]+'],
+        methods: ['PUT', 'DELETE'],
+    )]
     public function updateKnowledge(
         string $function,
         Request $request,
@@ -269,7 +298,12 @@ final class AppController extends AbstractController
     }
 
     /** Изменяет отметку «знаю» для концепции. */
-    #[Route('/api/knowledge/concept/{slug}', name: 'api_concept_knowledge_update', requirements: ['slug' => '[a-z0-9-]+'], methods: ['PUT', 'DELETE'])]
+    #[Route(
+        '/api/knowledge/concept/{slug}',
+        name: 'api_concept_knowledge_update',
+        requirements: ['slug' => '[a-z0-9-]+'],
+        methods: ['PUT', 'DELETE'],
+    )]
     public function updateConceptKnowledge(
         string $slug,
         Request $request,
@@ -294,7 +328,12 @@ final class AppController extends AbstractController
     }
 
     /** Изменяет отметку «знаю» для карточки фреймворка. */
-    #[Route('/api/knowledge/framework/{slug}', name: 'api_framework_knowledge_update', requirements: ['slug' => '[a-z0-9-]+'], methods: ['PUT', 'DELETE'])]
+    #[Route(
+        '/api/knowledge/framework/{slug}',
+        name: 'api_framework_knowledge_update',
+        requirements: ['slug' => '[a-z0-9-]+'],
+        methods: ['PUT', 'DELETE'],
+    )]
     public function updateFrameworkKnowledge(
         string $slug,
         Request $request,

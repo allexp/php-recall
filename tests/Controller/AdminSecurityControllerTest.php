@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
-use App\Kernel;
 use App\Tests\Support\ResetsDatabase;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -12,11 +11,6 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 final class AdminSecurityControllerTest extends WebTestCase
 {
     use ResetsDatabase;
-
-    protected static function getKernelClass(): string
-    {
-        return Kernel::class;
-    }
 
     public function testLoginPageUsesEasyAdminTemplate(): void
     {

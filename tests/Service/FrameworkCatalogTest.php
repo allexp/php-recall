@@ -17,6 +17,7 @@ final class FrameworkCatalogTest extends TestCase
 
     private Connection $database;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->database = $this->createTestDatabase();
