@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="PHP Recall">
+    <file>src</file>
+    <file>tests</file>
+    <arg name="extensions" value="php"/>
+    <arg value="s"/>
+    <rule ref="PSR12"/>
+</ruleset>
