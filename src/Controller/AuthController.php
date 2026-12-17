@@ -6,7 +6,7 @@ namespace App\Controller;
 
 use App\Service\CsrfTokens;
 use App\Service\UserStore;
-use PDOException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -49,12 +49,8 @@ final class AuthController extends AbstractController
                     $this->authenticate($request, $id, $email);
 
                     return $this->redirectToRoute('app_home');
-                } catch (PDOException $exception) {
-                    if (str_contains($exception->getMessage(), 'UNIQUE')) {
-                        $errors[] = 'Пользователь с таким email уже зарегистрирован.';
-                    } else {
-                        throw $exception;
-                    }
+                } catch (UniqueConstraintViolationException) {
+                    $errors[] = 'Пользователь с таким email уже зарегистрирован.';
                 }
             }
         }

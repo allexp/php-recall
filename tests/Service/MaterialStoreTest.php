@@ -7,6 +7,7 @@ namespace App\Tests\Service;
 use App\Service\MaterialStore;
 use App\Tests\Support\CreatesTestDatabase;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use PHPUnit\Framework\TestCase;
 
 /** Проверяет единое хранилище учебных материалов. */
@@ -38,11 +39,12 @@ final class MaterialStoreTest extends TestCase
                 'full_description' => '',
                 'position' => $position,
             ];
-            $store->saveMaterial('function', 'PHP-функции', 'arrays', 'Массивы', $material);
-            $store->saveMaterial('function', 'PHP-функции', 'arrays', 'Массивы', $material);
+            $id = $store->saveMaterial('function', 'PHP-функции', 'arrays', 'Массивы', $material);
+            self::assertSame($id, $store->saveMaterial('function', 'PHP-функции', 'arrays', 'Массивы', $material));
         }
 
         self::assertSame($catalog, $store->functionCatalog());
+        self::assertSame(['array_filter', 'array_map'], $store->functionNames());
         self::assertTrue($store->containsFunction('array_map'));
         self::assertFalse($store->containsFunction('strlen'));
     }
@@ -58,6 +60,7 @@ final class MaterialStoreTest extends TestCase
             'full_description' => '',
         ]);
 
+        self::assertNull($store->functionDocumentation('array_map'));
         $store->saveFunctionDocumentation(
             'array_map',
             'array_map(?callable $callback, array $array, array ...$arrays): array',
@@ -71,6 +74,16 @@ final class MaterialStoreTest extends TestCase
         self::assertSame('Применяет callback к элементам массивов.', $documentation['short_description']);
         self::assertStringContainsString('array_map', $documentation['definition']);
         self::assertSame('<section><p>Полное описание.</p></section>', $documentation['full_description']);
+    }
+
+    public function testRejectsDocumentationForUnknownFunction(): void
+    {
+        $store = new MaterialStore($this->database);
+        self::assertNull($store->functionDocumentation('missing'));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Нельзя сохранить документацию функции вне каталога.');
+        $store->saveFunctionDocumentation('missing', '', 'Кратко', 'Подробно', 'https://example.com');
     }
 
     public function testStoresConceptWithOrderedCodeExamples(): void
@@ -91,9 +104,15 @@ final class MaterialStoreTest extends TestCase
 
         $material = $store->material('concept', 'solid');
         self::assertNotNull($material);
+        self::assertSame($materialId, $material['id']);
+        self::assertNull($material['source_url']);
         self::assertSame('SOLID', $material['title']);
         self::assertSame('markdown', $material['content_format']);
         self::assertSame(['До', 'После'], array_column($material['code_examples'], 'title'));
+        self::assertSame([0, 1], array_column($material['code_examples'], 'position'));
+
+        $store->replaceCodeExamples($materialId, []);
+        self::assertSame([], $store->material('concept', 'solid')['code_examples']);
     }
 
     public function testStoresIndependentlyExpandableConceptSections(): void
@@ -120,8 +139,38 @@ final class MaterialStoreTest extends TestCase
 
         self::assertNotNull($material);
         self::assertSame(['srp', 'ocp'], array_column($material['sections'], 'slug'));
+        self::assertArrayNotHasKey('id', $material['sections'][0]);
         self::assertSame('Пример', $material['sections'][0]['code_examples'][0]['title']);
+        self::assertSame($material['code_examples'], $material['sections'][0]['code_examples']);
         self::assertSame([], $material['sections'][1]['code_examples']);
+    }
+
+    public function testRollsBackSectionReplacementIncludingExamplesOnConflict(): void
+    {
+        $store = new MaterialStore($this->database);
+        $id = $store->saveMaterial('concept', 'Концепции', 'principles', 'Принципы', [
+            'title' => 'SOLID',
+            'slug' => 'solid',
+            'definition' => '',
+            'short_description' => '',
+            'full_description' => '',
+        ]);
+        $store->replaceSections($id, [[
+            'title' => 'Исходная секция',
+            'slug' => 'original',
+            'description' => '',
+            'examples' => [['language' => 'php', 'code' => 'echo 1;']],
+        ]]);
+        $before = $store->material('concept', 'solid');
+        $section = ['title' => 'Новая секция', 'slug' => 'new', 'description' => ''];
+
+        try {
+            $store->replaceSections($id, [$section, $section]);
+            self::fail('Повторяющийся slug должен нарушить ограничение уникальности.');
+        } catch (UniqueConstraintViolationException) {
+            self::assertFalse($this->database->isTransactionActive());
+            self::assertSame($before, $store->material('concept', 'solid'));
+        }
     }
 
     public function testKeepsFrameworkCatalogSeparateFromConcepts(): void
@@ -150,7 +199,7 @@ final class MaterialStoreTest extends TestCase
     public function testReturnsAddedMaterialTypesAndTheirCatalogs(): void
     {
         $store = new MaterialStore($this->database);
-        $store->saveMaterial('article', 'Статьи', 'architecture', 'Архитектура', [
+        $id = $store->saveMaterial('article', 'Статьи', 'architecture', 'Архитектура', [
             'title' => 'Гексагональная архитектура',
             'slug' => 'hexagonal-architecture',
             'definition' => 'Архитектурный подход.',
@@ -163,5 +212,11 @@ final class MaterialStoreTest extends TestCase
             'hexagonal-architecture',
             $store->materialCatalog('article')['architecture']['materials'][0]['slug'],
         );
+
+        $store->deleteMaterial('concept', 'hexagonal-architecture');
+        self::assertSame($id, $store->material('article', 'hexagonal-architecture')['id']);
+        $store->deleteMaterial('article', 'hexagonal-architecture');
+        self::assertNull($store->material('article', 'hexagonal-architecture'));
+        self::assertSame([], $store->materialCatalog('article'));
     }
 }

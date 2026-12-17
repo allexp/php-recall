@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace App\Service;
 
 use Doctrine\DBAL\Connection;
-use PDO;
 
 /** Хранит категории, учебные материалы и примеры кода в основной базе данных. */
 final class MaterialStore
 {
-    private ?PDO $pdo = null;
-
     public function __construct(private readonly Connection $database)
     {
     }
@@ -19,14 +16,14 @@ final class MaterialStore
     /** Возвращает каталог функций в формате публичного API. */
     public function functionCatalog(): array
     {
-        $rows = $this->connection()->query(
+        $rows = $this->database->fetchAllAssociative(
             "SELECT categories.code, categories.title, materials.slug
              FROM materials
              JOIN material_types ON material_types.id = materials.type_id
              JOIN categories ON categories.id = materials.category_id
              WHERE material_types.code = 'function'
-             ORDER BY categories.position, categories.id, materials.position, materials.id"
-        )->fetchAll();
+             ORDER BY categories.position, categories.id, materials.position, materials.id",
+        );
 
         $catalog = [];
         foreach ($rows as $row) {
@@ -53,9 +50,9 @@ final class MaterialStore
     /** Возвращает типы материалов для построения публичного меню. */
     public function materialTypes(): array
     {
-        $rows = $this->connection()->query(
-            'SELECT code, title FROM material_types ORDER BY title, id'
-        )->fetchAll();
+        $rows = $this->database->fetchAllAssociative(
+            'SELECT code, title FROM material_types ORDER BY title, id',
+        );
 
         return array_map(static fn (array $row): array => [
             'code' => (string) $row['code'],
@@ -66,17 +63,16 @@ final class MaterialStore
     /** Возвращает каталог материалов указанного типа, сгруппированный по категориям. */
     public function materialCatalog(string $typeCode): array
     {
-        $statement = $this->connection()->prepare(
+        $rows = $this->database->fetchAllAssociative(
             "SELECT categories.code, categories.title AS category_title,
                     materials.title, materials.slug, materials.short_description
              FROM materials
              JOIN material_types ON material_types.id = materials.type_id
              JOIN categories ON categories.id = materials.category_id
              WHERE material_types.code = :type_code
-             ORDER BY categories.position, categories.id, materials.position, materials.id"
+             ORDER BY categories.position, categories.id, materials.position, materials.id",
+            ['type_code' => $typeCode],
         );
-        $statement->execute(['type_code' => $typeCode]);
-        $rows = $statement->fetchAll();
 
         $catalog = [];
         foreach ($rows as $row) {
@@ -95,27 +91,23 @@ final class MaterialStore
     /** Проверяет наличие функции в каталоге материалов. */
     public function containsFunction(string $function): bool
     {
-        $statement = $this->connection()->prepare(
+        return $this->database->fetchOne(
             "SELECT 1 FROM materials
              JOIN material_types ON material_types.id = materials.type_id
-             WHERE material_types.code = 'function' AND materials.slug = :slug"
-        );
-        $statement->execute(['slug' => $function]);
-
-        return $statement->fetchColumn() !== false;
+             WHERE material_types.code = 'function' AND materials.slug = :slug",
+            ['slug' => $function],
+        ) !== false;
     }
 
     /** Возвращает имена всех функций каталога. */
     public function functionNames(): array
     {
-        $statement = $this->connection()->query(
+        return $this->database->fetchFirstColumn(
             "SELECT materials.slug FROM materials
              JOIN material_types ON material_types.id = materials.type_id
              WHERE material_types.code = 'function'
-             ORDER BY materials.slug"
+             ORDER BY materials.slug",
         );
-
-        return $statement->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /**
@@ -142,7 +134,8 @@ final class MaterialStore
         $typeId = $this->ensureType($typeCode, $typeTitle);
         $categoryId = $this->ensureCategory($typeId, $categoryCode, $categoryTitle);
         $now = $this->now();
-        $statement = $this->connection()->prepare(
+
+        return (int) $this->database->fetchOne(
             'INSERT INTO materials (
                 type_id, category_id, title, slug, definition, short_description,
                 full_description, content_format, source_url, position, created_at, updated_at
@@ -159,29 +152,23 @@ final class MaterialStore
                 content_format = excluded.content_format,
                 source_url = excluded.source_url,
                 position = excluded.position,
-                updated_at = excluded.updated_at'
+                updated_at = excluded.updated_at
+            RETURNING id',
+            [
+                'type_id' => $typeId,
+                'category_id' => $categoryId,
+                'title' => $material['title'],
+                'slug' => $material['slug'],
+                'definition' => $material['definition'],
+                'short_description' => $material['short_description'],
+                'full_description' => $material['full_description'],
+                'content_format' => $material['content_format'] ?? 'html',
+                'source_url' => $material['source_url'] ?? null,
+                'position' => $material['position'] ?? 0,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
         );
-        $statement->execute([
-            'type_id' => $typeId,
-            'category_id' => $categoryId,
-            'title' => $material['title'],
-            'slug' => $material['slug'],
-            'definition' => $material['definition'],
-            'short_description' => $material['short_description'],
-            'full_description' => $material['full_description'],
-            'content_format' => $material['content_format'] ?? 'html',
-            'source_url' => $material['source_url'] ?? null,
-            'position' => $material['position'] ?? 0,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $statement = $this->connection()->prepare(
-            'SELECT id FROM materials WHERE type_id = :type_id AND slug = :slug'
-        );
-        $statement->execute(['type_id' => $typeId, 'slug' => $material['slug']]);
-
-        return (int) $statement->fetchColumn();
     }
 
     /**
@@ -191,33 +178,10 @@ final class MaterialStore
      */
     public function replaceCodeExamples(int $materialId, array $examples): void
     {
-        $connection = $this->connection();
-        $connection->beginTransaction();
-
-        try {
-            $statement = $connection->prepare('DELETE FROM code_examples WHERE material_id = :material_id');
-            $statement->execute(['material_id' => $materialId]);
-            $statement = $connection->prepare(
-                'INSERT INTO code_examples (material_id, title, language, code, position)
-                 VALUES (:material_id, :title, :language, :code, :position)'
-            );
-            foreach ($examples as $position => $example) {
-                $statement->execute([
-                    'material_id' => $materialId,
-                    'title' => $example['title'] ?? '',
-                    'language' => $example['language'],
-                    'code' => $example['code'],
-                    'position' => $position,
-                ]);
-            }
-            $connection->commit();
-        } catch (\Throwable $exception) {
-            if ($connection->inTransaction()) {
-                $connection->rollBack();
-            }
-
-            throw $exception;
-        }
+        $this->database->transactional(function (Connection $database) use ($materialId, $examples): void {
+            $database->delete('code_examples', ['material_id' => $materialId]);
+            $this->insertCodeExamples($materialId, $examples);
+        });
     }
 
     /**
@@ -227,87 +191,58 @@ final class MaterialStore
      */
     public function replaceSections(int $materialId, array $sections): void
     {
-        $connection = $this->connection();
-        $connection->beginTransaction();
+        $this->database->transactional(function (Connection $database) use ($materialId, $sections): void {
+            $database->delete('material_sections', ['material_id' => $materialId]);
 
-        try {
-            $statement = $connection->prepare('DELETE FROM material_sections WHERE material_id = :material_id');
-            $statement->execute(['material_id' => $materialId]);
-            $sectionStatement = $connection->prepare(
-                'INSERT INTO material_sections (material_id, title, slug, description, position)
-                 VALUES (:material_id, :title, :slug, :description, :position)
-                 RETURNING id'
-            );
-            $exampleStatement = $connection->prepare(
-                'INSERT INTO code_examples (material_id, section_id, title, language, code, position)
-                 VALUES (:material_id, :section_id, :title, :language, :code, :position)'
-            );
             foreach ($sections as $position => $section) {
-                $sectionStatement->execute([
-                    'material_id' => $materialId,
-                    'title' => $section['title'],
-                    'slug' => $section['slug'],
-                    'description' => $section['description'],
-                    'position' => $position,
-                ]);
-                $sectionId = (int) $sectionStatement->fetchColumn();
-                $sectionStatement->closeCursor();
-                foreach ($section['examples'] ?? [] as $examplePosition => $example) {
-                    $exampleStatement->execute([
+                $sectionId = (int) $database->fetchOne(
+                    'INSERT INTO material_sections (material_id, title, slug, description, position)
+                     VALUES (:material_id, :title, :slug, :description, :position)
+                     RETURNING id',
+                    [
                         'material_id' => $materialId,
-                        'section_id' => $sectionId,
-                        'title' => $example['title'] ?? '',
-                        'language' => $example['language'],
-                        'code' => $example['code'],
-                        'position' => $examplePosition,
-                    ]);
-                }
+                        'title' => $section['title'],
+                        'slug' => $section['slug'],
+                        'description' => $section['description'],
+                        'position' => $position,
+                    ],
+                );
+                $this->insertCodeExamples($materialId, $section['examples'] ?? [], $sectionId);
             }
-            $connection->commit();
-        } catch (\Throwable $exception) {
-            if ($connection->inTransaction()) {
-                $connection->rollBack();
-            }
-            throw $exception;
-        }
+        });
     }
 
     /** Возвращает материал вместе с упорядоченными примерами кода. */
     public function material(string $typeCode, string $slug): ?array
     {
-        $statement = $this->connection()->prepare(
+        $material = $this->database->fetchAssociative(
             'SELECT materials.*, categories.code AS category_code, categories.title AS category_title
              FROM materials
              JOIN material_types ON material_types.id = materials.type_id
              LEFT JOIN categories ON categories.id = materials.category_id
-             WHERE material_types.code = :type_code AND materials.slug = :slug'
+             WHERE material_types.code = :type_code AND materials.slug = :slug',
+            ['type_code' => $typeCode, 'slug' => $slug],
         );
-        $statement->execute(['type_code' => $typeCode, 'slug' => $slug]);
-        $material = $statement->fetch();
-        if (!is_array($material)) {
+        if ($material === false) {
             return null;
         }
 
-        $statement = $this->connection()->prepare(
+        $material['code_examples'] = $this->database->fetchAllAssociative(
             'SELECT title, language, code, position FROM code_examples
-             WHERE material_id = :material_id ORDER BY position, id'
+             WHERE material_id = :material_id ORDER BY position, id',
+            ['material_id' => $material['id']],
         );
-        $statement->execute(['material_id' => $material['id']]);
-        $material['code_examples'] = $statement->fetchAll();
-
-        $statement = $this->connection()->prepare(
+        $material['sections'] = $this->database->fetchAllAssociative(
             'SELECT id, title, slug, description, position FROM material_sections
-             WHERE material_id = :material_id ORDER BY position, id'
-        );
-        $statement->execute(['material_id' => $material['id']]);
-        $material['sections'] = $statement->fetchAll();
-        $exampleStatement = $this->connection()->prepare(
-            'SELECT title, language, code, position FROM code_examples
-             WHERE section_id = :section_id ORDER BY position, id'
+             WHERE material_id = :material_id ORDER BY position, id',
+            ['material_id' => $material['id']],
         );
         foreach ($material['sections'] as &$section) {
-            $exampleStatement->execute(['section_id' => $section['id']]);
-            $section['code_examples'] = $exampleStatement->fetchAll();
+            $section['code_examples'] = $this->database->fetchAllAssociative(
+                'SELECT title, language, code, position FROM code_examples
+                 WHERE section_id = :section_id ORDER BY position, id',
+                ['section_id' => $section['id']],
+            );
             unset($section['id']);
         }
         unset($section);
@@ -318,27 +253,26 @@ final class MaterialStore
     /** Удаляет материал указанного типа, если он существует. */
     public function deleteMaterial(string $typeCode, string $slug): void
     {
-        $statement = $this->connection()->prepare(
+        $this->database->executeStatement(
             'DELETE FROM materials
              WHERE type_id = (SELECT id FROM material_types WHERE code = :type_code)
-               AND slug = :slug'
+               AND slug = :slug',
+            ['type_code' => $typeCode, 'slug' => $slug],
         );
-        $statement->execute(['type_code' => $typeCode, 'slug' => $slug]);
     }
 
     /** Возвращает документацию функции или null, если она ещё не загружена. */
     public function functionDocumentation(string $function): ?array
     {
-        $statement = $this->connection()->prepare(
+        $material = $this->database->fetchAssociative(
             "SELECT definition, short_description, full_description, content_format, source_url
              FROM materials
              JOIN material_types ON material_types.id = materials.type_id
-             WHERE material_types.code = 'function' AND materials.slug = :slug"
+             WHERE material_types.code = 'function' AND materials.slug = :slug",
+            ['slug' => $function],
         );
-        $statement->execute(['slug' => $function]);
-        $material = $statement->fetch();
 
-        if (!is_array($material) || $material['short_description'] === '' || $material['full_description'] === '') {
+        if ($material === false || $material['short_description'] === '' || $material['full_description'] === '') {
             return null;
         }
 
@@ -353,7 +287,7 @@ final class MaterialStore
         string $fullDescription,
         string $sourceUrl,
     ): void {
-        $statement = $this->connection()->prepare(
+        $affectedRows = $this->database->executeStatement(
             "UPDATE materials SET
                 definition = :definition,
                 short_description = :short_description,
@@ -362,87 +296,68 @@ final class MaterialStore
                 source_url = :source_url,
                 updated_at = :updated_at
              WHERE type_id = (SELECT id FROM material_types WHERE code = 'function')
-               AND slug = :slug"
+               AND slug = :slug",
+            [
+                'definition' => $definition,
+                'short_description' => $shortDescription,
+                'full_description' => $fullDescription,
+                'source_url' => $sourceUrl,
+                'updated_at' => $this->now(),
+                'slug' => $function,
+            ],
         );
-        $statement->execute([
-            'definition' => $definition,
-            'short_description' => $shortDescription,
-            'full_description' => $fullDescription,
-            'source_url' => $sourceUrl,
-            'updated_at' => $this->now(),
-            'slug' => $function,
-        ]);
 
-        if ($statement->rowCount() === 0 && !$this->containsFunction($function)) {
-            throw new RuntimeException('Нельзя сохранить документацию функции вне каталога.');
+        if ((int) $affectedRows === 0 && !$this->containsFunction($function)) {
+            throw new \RuntimeException('Нельзя сохранить документацию функции вне каталога.');
+        }
+    }
+
+    /** @param list<array{title?: string, language: string, code: string}> $examples */
+    private function insertCodeExamples(int $materialId, array $examples, ?int $sectionId = null): void
+    {
+        foreach ($examples as $position => $example) {
+            $this->database->insert('code_examples', [
+                'material_id' => $materialId,
+                'section_id' => $sectionId,
+                'title' => $example['title'] ?? '',
+                'language' => $example['language'],
+                'code' => $example['code'],
+                'position' => $position,
+            ]);
         }
     }
 
     private function ensureType(string $code, string $title): int
     {
-        $statement = $this->connection()->prepare(
+        return (int) $this->database->fetchOne(
             'INSERT INTO material_types (code, title) VALUES (:code, :title)
-             ON CONFLICT(code) DO UPDATE SET title = excluded.title'
+             ON CONFLICT(code) DO UPDATE SET title = excluded.title
+             RETURNING id',
+            ['code' => $code, 'title' => $title],
         );
-        $statement->execute(['code' => $code, 'title' => $title]);
-
-        $statement = $this->connection()->prepare('SELECT id FROM material_types WHERE code = :code');
-        $statement->execute(['code' => $code]);
-
-        return (int) $statement->fetchColumn();
     }
 
-    private function ensureCategory(int $typeId, string $code, string $title, ?int $position = null): int
+    private function ensureCategory(int $typeId, string $code, string $title): int
     {
-        $updatePosition = $position !== null;
-        $statement = $this->connection()->prepare(
+        return (int) $this->database->fetchOne(
             'INSERT INTO categories (type_id, code, title, position) VALUES (:type_id, :code, :title, :position)
-             ON CONFLICT(type_id, code) DO UPDATE SET
-                title = excluded.title,
-                position = CASE WHEN :update_position = 1 THEN excluded.position ELSE categories.position END'
+             ON CONFLICT(type_id, code) DO UPDATE SET title = excluded.title
+             RETURNING id',
+            [
+                'type_id' => $typeId,
+                'code' => $code,
+                'title' => $title,
+                'position' => $this->nextCategoryPosition($typeId),
+            ],
         );
-        $statement->execute([
-            'type_id' => $typeId,
-            'code' => $code,
-            'title' => $title,
-            'position' => $position ?? $this->nextCategoryPosition($typeId),
-            'update_position' => $updatePosition ? 1 : 0,
-        ]);
-
-        $statement = $this->connection()->prepare(
-            'SELECT id FROM categories WHERE type_id = :type_id AND code = :code'
-        );
-        $statement->execute(['type_id' => $typeId, 'code' => $code]);
-
-        return (int) $statement->fetchColumn();
     }
 
     private function nextCategoryPosition(int $typeId): int
     {
-        $statement = $this->connection()->prepare(
-            'SELECT COALESCE(MAX(position), -1) + 1 FROM categories WHERE type_id = :type_id'
+        return (int) $this->database->fetchOne(
+            'SELECT COALESCE(MAX(position), -1) + 1 FROM categories WHERE type_id = :type_id',
+            ['type_id' => $typeId],
         );
-        $statement->execute(['type_id' => $typeId]);
-
-        return (int) $statement->fetchColumn();
-    }
-
-    private function connection(): PDO
-    {
-        if ($this->pdo instanceof PDO) {
-            return $this->pdo;
-        }
-
-        $connection = $this->database->getNativeConnection();
-        if (!$connection instanceof PDO) {
-            throw new \LogicException('Для работы хранилища требуется PDO-подключение.');
-        }
-
-        $connection->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-        $connection->setAttribute(PDO::ATTR_STRINGIFY_FETCHES, false);
-        $this->pdo = $connection;
-
-        return $this->pdo;
     }
 
     private function now(): string
